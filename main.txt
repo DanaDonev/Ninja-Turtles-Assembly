@@ -1,0 +1,677 @@
+JMP main
+JMP isr
+
+isr:
+PUSH A 
+MOV [vsync] , 1 
+MOV A, 4 
+OUT 2 
+POP A
+IRET
+
+; declaration
+vsync: DW 0
+str: DB "TMNT GAME"
+DB 0
+DB "choose character"
+DB 0
+DB "l-Leonardo"
+DB 0
+DB "r-Raphael"
+DB 0
+DB "d-Donatello"
+DB 0
+DB "m-Michelangelo"
+DB 0
+DB 0
+instructions: DB "MOVE KEYS:      "
+DB "A,S,D,W"
+DB 0
+band: DB 0
+lives_str: DB "LIVES:"
+DB 3
+DB 0
+strGO: DB "GAME OVER!"
+DB 0
+strW: DB "YOU WON!!!"
+DB 0
+
+tile_grass_schuriken:
+DB "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+DB "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x34\x85\xC5\xE0\xFF\xFF"
+DB "\x00\x00\x00\x40\x00\x40\x00\xC0\x00\xC0\x01\xC0\xEF\x40\x1C\x60"
+DB "\x06\x38\x02\xFE\x03\x80\x03\x00\x03\x00\x02\x00\x02\x00\x00\x00"
+tile_definitions:
+; The outline of the turtle 
+DB "\x0F\xF0\x10\x08\x28\x44\x2C\x64\x20\x04\x23\xC4\x10\x08\x3F\xF8"
+DB "\x48\x94\x48\x92\x38\x72\x08\x12\x08\x14\x06\x78\x09\x90\x0C\xC0"
+; The green part of the turtle 
+DB "\x00\x00\x0F\xF0\x00\x00\x00\x00\x1F\xF8\x1C\x78\x0F\xF0\x00\x00"
+DB "\x37\x60\x37\x60\x07\x80\x07\xE0\x07\xE0\x01\x80\x06\x60\x00\x00"
+; The color band of the turtle 
+DB "\x00\x02\x00\x06\x13\x98\x13\x98\x00\x00\x00\x00\x00\x00\x00\x00"
+DB "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+; The back of the turtle 
+DB "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+DB "\x00\x08\x00\x0C\x00\x0C\x00\x0C\x00\x08\x00\x00\x00\x00\x00\x00"
+
+wait_frames:
+wait_frames_loop:
+MOV A, [vsync] 
+CMP A, 0 
+JE wait_frames_loop 
+MOV [vsync], 0 
+DEC C 
+CMP C, 0 
+JE wait_frames_return 
+JMP wait_frames_loop 
+wait_frames_return:
+RET
+
+; let the game begin
+main:
+MOV SP, 0xFFF
+MOV A, 1
+OUT 7
+
+MOV A, 0xA300 ; background color
+OUT 8
+MOV A, 191
+OUT 9 
+MOV A, 0xA302 ; horizontal scroll 
+OUT 8
+MOV A, 256
+OUT 9
+
+;redefine the letter 'w', 'x', 'y', 'z' for the turtle
+MOV C , tile_definitions 
+JE tile_set_break
+MOV B, 64 
+PUSH 0x8EE0 ; 
+tile_set_loop:
+CMP B, 0 
+JE tile_set_break 
+POP A
+OUT 8 
+ADD A, 2
+PUSH A
+MOV A, [C] 
+OUT 9 
+DEC B 
+ADD C, 2 
+ADD A, 2
+JMP tile_set_loop
+tile_set_break:
+
+; print the charaster string
+MOV C , str 
+PUSH 0x0922
+PUSH 0x0822
+PUSH 0x0722
+PUSH 0x0622
+PUSH 0x0420
+PUSH 0x0326
+new_string:
+POP D   
+str_loop:
+MOV A, D 
+OUT 8 
+MOVB AH, [C] 
+CMPB AH, 0
+JE str_break 
+MOVB AL, 0 
+OUT 9 
+INC C 
+ADD D, 2 
+JMP str_loop
+str_break:
+INC C 
+MOVB AH, [C] 
+CMPB AH, 0 ; 00 end of the string
+JE end
+JMP new_string
+end:
+
+MOV C, tile_grass_schuriken
+MOV D, 0x9760 ; grass ASCII BB, schuriken BC
+MOV B, 32
+tile_set_loop2:
+CMP B, 0 
+JE tile_set_break2
+MOV A, D 
+OUT 8 
+MOV A, [C]
+OUT 9
+DEC B 
+ADD C, 2 
+ADD D, 2 
+JMP tile_set_loop2
+tile_set_break2:
+
+; drawing the grass
+MOV C, 0
+line_loop:
+CMP C, 64
+JE line_break
+MOV A, 0x0F00
+ADDB AL, CL
+OUT 8 
+MOV A, 0xDB14
+OUT 9
+ADD C, 2
+JMP line_loop
+line_break:    
+MOV C, 0
+line_loop2:
+CMP C, 64
+JE line_break2
+MOV A, 0x0E00
+ADDB AL, CL
+OUT 8 
+MOV A, 0xBB14     ; BB is grass
+OUT 9
+ADD C, 2
+JMP line_loop2
+line_break2:      
+
+; reading the input for character
+readkey0:
+IN 5 
+CMP A, 0
+JE readkey0
+MOV B, A 
+IN 6 
+CMPB AL, 0x6C
+JE ll
+CMPB AL, 0x72
+JE rr
+CMPB AL, 0x64
+JE dd
+CMPB AL, 0x6D
+JE mm
+ll:
+MOVB [band], 3
+JMP done
+rr:
+MOVB [band], 225
+JMP done
+dd:
+MOVB [band], 135
+JMP done
+mm:
+MOVB [band], 240
+JMP done
+done:
+
+; creating a turtle with 4 sprites
+MOV A, 0xA306
+OUT 8
+MOV A, 0x7700
+OUT 9
+MOV A, 0xA30A
+OUT 8
+MOV A, 0x78BE
+OUT 9
+MOV A, 0xA30E
+OUT 8
+MOVB AH, 0x79
+MOVB AL, [band]
+OUT 9
+MOV A, 0xA312
+OUT 8
+MOV A, 0x7AD4
+OUT 9
+
+MOV A, 0xA308
+OUT 8
+MOV A, 0xF0E0
+OUT 9
+MOV A, 0xA30C
+OUT 8
+MOV A, 0xF0E0
+OUT 9
+MOV A, 0xA310
+OUT 8
+MOV A, 0xF0E0
+OUT 9
+MOV A, 0xA314
+OUT 8
+MOV A, 0xF0E0
+OUT 9
+
+; graphics card interrupts 
+MOV A, 4 
+OUT 0 
+STI 
+
+; turtle animation
+MOV D, 0x0080
+loop:
+CMP D, 0
+JE break_loop
+DEC D
+MOV A, 0xA308 ; 1st sprite address
+OUT 8
+IN 9 
+DECB AH 
+OUT 9 
+MOV A, 0xA30C ; 2nd sprite address
+OUT 8 
+IN 9 
+DECB AH 
+OUT 9
+MOV A, 0xA310 ; 3rd sprite address
+OUT 8 
+IN 9 
+DECB AH
+OUT 9
+MOV A, 0xA314 ;4th sprite address
+OUT 8
+IN 9 
+DECB AH
+OUT 9 
+
+MOV C, 1 
+CALL wait_frames
+JMP loop
+break_loop:
+
+; printing lives string
+MOV C, lives_str 
+MOV D, 0x0010
+str_loop2:
+MOV A, D 
+OUT 8 
+MOVB AH, [C] 
+CMPB AH, 0 
+JE str_break2 
+MOVB AL, 255
+OUT 9
+INC C 
+ADD D, 2 
+JMP str_loop2
+str_break2:
+
+; printing instructions
+MOV C, instructions
+MOV D, 0x1000 
+ins_loop:
+MOVB AL, [C]
+CMPB AL, 0 
+JE ins_break
+MOVB [D], AL
+INC C 
+INC D 
+JMP ins_loop
+ins_break:
+
+; move frame loop
+MOV C, 256
+loop_display:
+CMP C, 0
+JE end_loop_display
+DEC C
+MOV A, 0xA302
+OUT 8
+MOV A, C
+OUT 9
+JMP loop_display
+end_loop_display:
+
+; creating other 4 sprites
+MOV A, 0xA316
+OUT 8
+MOV A, 0x24FC
+OUT 9
+MOV A, 0xA31A
+OUT 8
+MOV A, 0xBC00
+OUT 9
+MOV A, 0xA31E
+OUT 8
+MOV A, 0xBC00
+OUT 9
+MOV A, 0xA322
+OUT 8
+MOV A, 0xBC00
+OUT 9
+
+; placing them randomly
+MOV A, 0xA318
+OUT 8
+again:
+IN 10
+AND A, 0xEF00 ; 1110 1111 1101 1111
+MOVB AH, 0x60
+JBE ok
+CMPB AH, 0x80
+JAE ok
+JMP again
+ok:
+MOVB AL, 0xE0
+OUT 9
+MOV A, 0xA31C
+OUT 8
+again1:
+IN 10
+AND A, 0xEF00 ; 1110 1111 1101 1111
+CMPB AH, 0x60
+JBE ok1
+CMPB AH, 0x80
+JAE ok1
+JMP again1
+ok1:
+MOVB AL, 0xE0
+OUT 9
+MOV A, 0xA320
+OUT 8
+again3:
+IN 10
+AND A, 0xEF00 ; 1110 1111 1101 1111
+CMPB AH, 0x60
+JBE ok3
+CMPB AH, 0x80
+JAE ok3
+JMP again3
+ok3:
+MOVB AL, 0xE0
+OUT 9
+MOV A, 0xA324
+OUT 8
+again2:
+IN 10
+AND A, 0xEF00 ; 1110 1111 1101 1111
+CMPB AH, 0x60
+JBE ok2
+CMPB AH, 0x80
+JAE ok2
+JMP again2
+ok2:
+MOVB AL, 0xE0
+OUT 9
+
+; moving the turtle character
+MOV C, 20 ; wait frames 
+readkey:
+;checking position overlapping with 5th sprite
+MOV A, 0xA308
+OUT 8
+IN 9
+MOV D, A
+MOV A, 0xA318
+OUT 8
+IN 9
+SUBB DL, AL
+CMPB DL, 14
+JA idk1
+CMPB AH, DH
+JB dh_is_bigger1
+SUBB AH, DH
+CMPB AH, 14
+JBE won
+JMP idk1
+dh_is_bigger1:
+SUBB DH, AH
+CMPB DH, 14
+JA idk1
+JBE won
+idk1:
+;checking position overlapping with 6th sprite
+MOV A, 0xA308
+OUT 8
+IN 9
+MOV D, A
+MOV A, 0xA31C
+OUT 8
+IN 9
+SUBB DL, AL
+CMPB DL, 14
+JA idk
+CMPB AH, DH
+JB dh_is_bigger
+SUBB AH, DH
+CMPB AH, 14
+JBE game_over
+JMP idk
+dh_is_bigger:
+SUBB DH, AH
+CMPB DH, 14
+JA idk
+JBE game_over
+idk:
+;checking position overlapping with 7th sprite
+MOV A, 0xA308
+OUT 8
+IN 9
+MOV D, A
+MOV A, 0xA320
+OUT 8
+IN 9
+SUBB DL, AL
+CMPB DL, 14
+JA idk2
+CMPB AH, DH
+JB dh_is_bigger2
+SUBB AH, DH
+CMPB AH, 14
+JBE game_over
+JMP idk2
+dh_is_bigger2:
+SUBB DH, AH
+CMPB DH, 14
+JA idk2
+JBE game_over
+idk2:
+;checking position overlapping with 8th sprite
+MOV A, 0xA308
+OUT 8
+IN 9
+MOV D, A
+MOV A, 0xA324
+OUT 8
+IN 9
+SUBB DL, AL
+CMPB DL, 14
+JA idk3
+CMPB AH, DH
+JB dh_is_bigger3
+SUBB AH, DH
+CMPB AH, 14
+JBE game_over
+JMP idk3
+dh_is_bigger3:
+SUBB DH, AH
+CMPB DH, 14
+JA idk3
+JBE game_over
+idk3:
+
+; if nothing overlaps...
+IN 5 
+AND A, 3 
+CMP A, 1 
+JE move
+CMP A, 2 
+JE stay
+
+move:
+MOV B, 1 ; move state 
+JMP continue
+stay:
+MOV B, 2 ; stay state 
+JMP continue
+
+continue:
+CMP B, 1
+JNE readkey ; stay
+CMP C, 0 
+JE move_fr  ; move if its the right time
+DEC C
+JMP readkey ; else wait
+
+move_fr:
+IN 6
+CMP A, 0x0061
+JE move_left
+CMP A, 0x0064
+JE move_right
+CMP A, 0x0077
+JE move_up
+CMP A, 0x0073
+JE move_down
+MOV B, 2   ; if its another key stay still
+JMP readkey 
+
+move_right:
+MOV A, 0xA308 
+OUT 8 
+IN 9
+INCB AH
+CMPB AH, 0xF0
+JE readkey
+OUT 9
+MOV B, A ; for the other sprites
+MOV A, 0xA30C
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA310
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA314
+OUT 8 
+MOV A, B
+OUT 9
+MOV C, 20 ; start waiting again
+JMP readkey
+move_left:
+MOV A, 0xA308 
+OUT 8
+IN 9
+DECB AH
+CMPB AH, 0x00
+JE readkey
+OUT 9
+MOV B, A ; for the other sprites
+MOV A, 0xA30C
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA310
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA314
+OUT 8 
+MOV A, B
+OUT 9
+MOV C, 20 ; start waiting again
+JMP readkey
+move_up:
+MOV A, 0xA308 
+OUT 8
+IN 9
+DECB AL
+CMPB AL, 0x00
+JE readkey
+OUT 9
+MOV B, A ; for the other sprites
+MOV A, 0xA30C
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA310
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA314
+OUT 8 
+MOV A, B
+OUT 9
+MOV C, 20 ; start waiting again
+JMP readkey
+move_down:
+MOV A, 0xA308 
+OUT 8
+IN 9
+INCB AL
+CMPB AL, 0xE1
+JE readkey
+OUT 9
+MOV B, A ; for the other sprites
+MOV A, 0xA30C
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA310
+OUT 8 
+MOV A, B
+OUT 9
+MOV A, 0xA314
+OUT 8 
+MOV A, B
+OUT 9
+MOV C, 20 ; start waiting again
+JMP readkey
+
+game_over: ; printing string
+MOV A, 0x001C 
+OUT 8 
+MOVB AH, 0x03 
+MOVB AL, 191 
+OUT 9 
+MOV C, strGO 
+MOV D, 0x0706 
+str_loop3:
+MOV A, D 
+OUT 8 
+MOVB AH, [C] 
+CMPB AH, 0 
+JE str_break3 
+MOVB AL , 224 
+OUT 9 
+INC C 
+ADD D, 2 
+JMP str_loop3
+str_break3:
+JMP end_game
+
+won: ; print blinking string
+MOV B, 20
+MOV C, strW 
+MOV D, 0x0706 
+str_loop4:
+MOV A, D 
+OUT 8 
+MOVB AH, [C] 
+CMPB AH, 0
+JE str_break4
+MOVB AL, 255
+OUT 9 
+INC C 
+ADD D, 2 
+JMP str_loop4
+str_break4:
+
+won_while:
+CMP B, 0
+JE won
+MOV C, strW 
+MOV D, 0x0706 
+str_loop5:
+MOV A, D
+OUT 8 
+MOVB AH, [C] 
+CMPB AH, 0 
+JE str_break5 
+MOVB AL, 0 
+OUT 9 
+INC C 
+ADD D, 2 
+JMP str_loop5
+str_break5:
+DEC B
+JMP won_while
+end_game:
+HLT
